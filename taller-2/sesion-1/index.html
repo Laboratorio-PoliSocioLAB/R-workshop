@@ -1969,6 +1969,130 @@ body .reveal:has(.slide.level1.present[data-background-color="#107895"]) .footer
 display: none !important;
 }
 
+.reveal section.hoja-ruta-slide > h1 {
+position: absolute;
+width: 1px;
+height: 1px;
+overflow: hidden;
+clip-path: inset(50%);
+}
+.hoja-ruta {
+max-width: 1020px;
+text-align: left;
+}
+.hoja-ruta-eyebrow {
+margin: 0 0 24px 0 !important;
+font-size: 20px;
+font-weight: 700;
+letter-spacing: 0.08em;
+text-transform: uppercase;
+color: rgba(255, 255, 255, 0.72);
+}
+.hoja-ruta-lista {
+list-style: none !important;
+margin: 0 !important;
+padding: 0 !important;
+display: flex;
+flex-direction: column;
+gap: 14px;
+}
+.hoja-ruta-lista li {
+display: flex;
+align-items: flex-start;
+gap: 18px;
+margin: 0 !important;
+padding: 10px 20px;
+border: 1.5px solid transparent;
+border-radius: 10px;
+}
+.hoja-ruta-lista .hr-marca {
+flex: 0 0 38px;
+width: 38px;
+height: 38px;
+border-radius: 50%;
+display: inline-flex;
+align-items: center;
+justify-content: center;
+font-size: 20px;
+font-weight: 700;
+margin-top: 2px;
+}
+.hoja-ruta-lista .hr-cuerpo {
+display: flex;
+flex-direction: column;
+gap: 4px;
+}
+.hoja-ruta-lista .hr-titulo {
+display: block;
+line-height: 1.25;
+}
+.hoja-ruta-lista code {
+color: inherit !important;
+background: transparent !important;
+padding: 0 !important;
+font-size: 0.92em;
+}
+
+.hoja-ruta-lista li.hecho {
+opacity: 0.38;
+color: #ffffff;
+font-size: 27px;
+font-weight: 400;
+}
+.hoja-ruta-lista li.hecho .hr-marca {
+border: 2px solid rgba(255, 255, 255, 0.7);
+color: #ffffff;
+}
+
+.hoja-ruta-lista li.pendiente {
+opacity: 0.62;
+color: #ffffff;
+font-size: 27px;
+font-weight: 400;
+}
+.hoja-ruta-lista li.pendiente .hr-marca {
+border: 2px solid rgba(255, 255, 255, 0.65);
+color: #ffffff;
+}
+
+.hoja-ruta-lista li.actual {
+opacity: 1;
+color: #ffffff;
+background: rgba(255, 255, 255, 0.14);
+border: 1.5px solid rgba(255, 255, 255, 0.35);
+padding: 16px 20px;
+}
+.hoja-ruta-lista li.actual .hr-marca {
+background: #ffffff;
+color: #107895;
+font-size: 22px;
+}
+.hoja-ruta-lista li.actual .hr-titulo {
+font-size: 36px;
+font-weight: 700;
+color: #ffffff;
+}
+.hoja-ruta-lista li.actual .hr-ahora {
+display: inline-block;
+margin-left: 12px;
+vertical-align: 0.2em;
+line-height: 1.25;
+font-size: 16px;
+font-weight: 700;
+text-transform: uppercase;
+letter-spacing: 0.06em;
+background: #ffffff;
+color: #107895;
+padding: 3px 11px;
+border-radius: 999px;
+}
+.hoja-ruta-lista li.actual .hr-sub {
+font-size: 23px;
+line-height: 1.35;
+color: #eaf4f7;
+font-weight: 400;
+}
+
 #donde-estamos .mapa-del-analisis {
 width: min(100%, 960px);
 margin: 8px auto 14px;
@@ -3355,9 +3479,24 @@ display:block!important;
 }</style></aside>
 </section>
 <section>
-<section id="seccion-datos" class="title-slide slide level1 center" data-background-color="#107895">
+<section id="seccion-datos" class="title-slide slide level1 hoja-ruta-slide center" data-background-color="#107895">
 <h1>1. Preparamos los datos</h1>
-<p>Descargamos la Encuesta Social Europea (ESS11) y dejamos lista nuestra tabla de trabajo en RStudio.</p>
+<div class="hoja-ruta">
+  <p class="hoja-ruta-eyebrow">Recorrido de la sesión</p>
+  <ol class="hoja-ruta-lista">
+    <li class="actual">
+      <span class="hr-marca">1</span>
+      <div class="hr-cuerpo">
+        <span class="hr-titulo">Preparamos los datos <span class="hr-ahora">Ahora</span></span>
+        <span class="hr-sub">Descargamos la Encuesta Social Europea (ESS11) y dejamos lista la tabla de trabajo.</span>
+      </div>
+    </li>
+    <li class="pendiente"><span class="hr-marca">2</span><div class="hr-cuerpo"><span class="hr-titulo">Cómo funciona <code>ggplot2</code></span></div></li>
+    <li class="pendiente"><span class="hr-marca">3</span><div class="hr-cuerpo"><span class="hr-titulo">Variables categóricas</span></div></li>
+    <li class="pendiente"><span class="hr-marca">4</span><div class="hr-cuerpo"><span class="hr-titulo">Variables numéricas</span></div></li>
+    <li class="pendiente"><span class="hr-marca">5</span><div class="hr-cuerpo"><span class="hr-titulo">Pulir y guardar tu gráfico</span></div></li>
+  </ol>
+</div>
 </section>
 <section id="que-es-ess11" class="slide level2">
 <h2>La encuesta de hoy: European Social Survey (ESS11)</h2>
@@ -3514,9 +3653,24 @@ display:block!important;
 }</style></aside>
 </section></section>
 <section>
-<section id="seccion-ggplot2" class="title-slide slide level1 center" data-background-color="#107895">
+<section id="seccion-ggplot2" class="title-slide slide level1 hoja-ruta-slide center" data-background-color="#107895">
 <h1>2. Cómo funciona <code>ggplot2</code></h1>
-<p>Una misma gramática por capas para construir cualquier gráfico en R.</p>
+<div class="hoja-ruta">
+  <p class="hoja-ruta-eyebrow">Recorrido de la sesión</p>
+  <ol class="hoja-ruta-lista">
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">1. Preparamos los datos</span></div></li>
+    <li class="actual">
+      <span class="hr-marca">2</span>
+      <div class="hr-cuerpo">
+        <span class="hr-titulo">Cómo funciona <code>ggplot2</code> <span class="hr-ahora">Ahora</span></span>
+        <span class="hr-sub">Una misma gramática por capas para construir cualquier gráfico en R.</span>
+      </div>
+    </li>
+    <li class="pendiente"><span class="hr-marca">3</span><div class="hr-cuerpo"><span class="hr-titulo">Variables categóricas</span></div></li>
+    <li class="pendiente"><span class="hr-marca">4</span><div class="hr-cuerpo"><span class="hr-titulo">Variables numéricas</span></div></li>
+    <li class="pendiente"><span class="hr-marca">5</span><div class="hr-cuerpo"><span class="hr-titulo">Pulir y guardar tu gráfico</span></div></li>
+  </ol>
+</div>
 </section>
 <section id="que-es-ggplot2" class="slide level2">
 <h2><code>ggplot2</code> dentro de <code>tidyverse</code></h2>
@@ -3628,9 +3782,24 @@ display:block!important;
 }</style></aside>
 </section></section>
 <section>
-<section id="seccion-categoricas" class="title-slide slide level1 center" data-background-color="#107895">
+<section id="seccion-categoricas" class="title-slide slide level1 hoja-ruta-slide center" data-background-color="#107895">
 <h1>3. Variables categóricas</h1>
-<p>Barras de recuentos con <code>geom_bar()</code> y barras de porcentajes con <code>geom_col()</code>.</p>
+<div class="hoja-ruta">
+  <p class="hoja-ruta-eyebrow">Recorrido de la sesión</p>
+  <ol class="hoja-ruta-lista">
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">1. Preparamos los datos</span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">2. Cómo funciona <code>ggplot2</code></span></div></li>
+    <li class="actual">
+      <span class="hr-marca">3</span>
+      <div class="hr-cuerpo">
+        <span class="hr-titulo">Variables categóricas <span class="hr-ahora">Ahora</span></span>
+        <span class="hr-sub">Barras de recuentos con <code>geom_bar()</code> y de porcentajes con <code>geom_col()</code>.</span>
+      </div>
+    </li>
+    <li class="pendiente"><span class="hr-marca">4</span><div class="hr-cuerpo"><span class="hr-titulo">Variables numéricas</span></div></li>
+    <li class="pendiente"><span class="hr-marca">5</span><div class="hr-cuerpo"><span class="hr-titulo">Pulir y guardar tu gráfico</span></div></li>
+  </ol>
+</div>
 </section>
 <section id="leer-barras-recuentos" class="slide level2">
 <h2>Leemos el gráfico de recuentos</h2>
@@ -3776,9 +3945,24 @@ display:block!important;
 }</style></aside>
 </section></section>
 <section>
-<section id="seccion-numericas" class="title-slide slide level1 center" data-background-color="#107895">
+<section id="seccion-numericas" class="title-slide slide level1 hoja-ruta-slide center" data-background-color="#107895">
 <h1>4. Variables numéricas</h1>
-<p>Cómo ver la distribución de <code>edad</code> con histogramas y diagramas de caja.</p>
+<div class="hoja-ruta">
+  <p class="hoja-ruta-eyebrow">Recorrido de la sesión</p>
+  <ol class="hoja-ruta-lista">
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">1. Preparamos los datos</span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">2. Cómo funciona <code>ggplot2</code></span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">3. Variables categóricas</span></div></li>
+    <li class="actual">
+      <span class="hr-marca">4</span>
+      <div class="hr-cuerpo">
+        <span class="hr-titulo">Variables numéricas <span class="hr-ahora">Ahora</span></span>
+        <span class="hr-sub">Cómo ver y resumir la distribución de <code>edad</code> con histogramas y diagramas de caja.</span>
+      </div>
+    </li>
+    <li class="pendiente"><span class="hr-marca">5</span><div class="hr-cuerpo"><span class="hr-titulo">Pulir y guardar tu gráfico</span></div></li>
+  </ol>
+</div>
 </section>
 <section id="porque-histograma" class="slide level2">
 <h2>¿Por qué no usamos <code>geom_bar()</code> con la edad?</h2>
@@ -4027,9 +4211,24 @@ display:block!important;
 }</style></aside>
 </section></section>
 <section>
-<section id="seccion-personalizar" class="title-slide slide level1 center" data-background-color="#107895">
+<section id="seccion-personalizar" class="title-slide slide level1 hoja-ruta-slide center" data-background-color="#107895">
 <h1>5. Pulir y guardar tu gráfico</h1>
-<p>De un gráfico exploratorio a una figura lista para un informe o presentación.</p>
+<div class="hoja-ruta">
+  <p class="hoja-ruta-eyebrow">Recorrido de la sesión</p>
+  <ol class="hoja-ruta-lista">
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">1. Preparamos los datos</span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">2. Cómo funciona <code>ggplot2</code></span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">3. Variables categóricas</span></div></li>
+    <li class="hecho"><span class="hr-marca">✓</span><div class="hr-cuerpo"><span class="hr-titulo">4. Variables numéricas</span></div></li>
+    <li class="actual">
+      <span class="hr-marca">5</span>
+      <div class="hr-cuerpo">
+        <span class="hr-titulo">Pulir y guardar tu gráfico <span class="hr-ahora">Ahora</span></span>
+        <span class="hr-sub">De un gráfico exploratorio a una figura lista para un informe o presentación.</span>
+      </div>
+    </li>
+  </ol>
+</div>
 </section>
 <section id="color-relleno" class="slide level2">
 <h2>Color fijo: <code>fill</code> y <code>colour</code></h2>
