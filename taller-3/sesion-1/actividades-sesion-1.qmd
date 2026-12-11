@@ -1,0 +1,505 @@
+---
+title: "Actividades · Taller 3 · Sesión 1"
+subtitle: "Mini-análisis con ESS11: de los contrastes bivariantes a la comparación de modelos"
+lang: es
+format:
+  html:
+    output-file: actividades-taller-3-sesion-1.html
+    toc: true
+    toc-depth: 2
+    toc-title: "En esta práctica"
+    number-sections: false
+    code-copy: true
+    code-tools: true
+    embed-resources: true
+    fontsize: 17px
+    grid:
+      body-width: 860px
+      margin-width: 260px
+    include-in-header:
+      text: |
+        <style>
+        main .cell { min-width: 0; }
+        main .cell-output-display { max-width: 100%; overflow-x: auto; }
+        main pre { max-width: 100%; overflow-x: auto; }
+        details.solucion-cuaderno { border-left: 3px solid #107895; background: #f2f8fa; padding: 0.8rem 1rem; margin: 1rem 0; }
+        details.solucion-cuaderno > summary { cursor: pointer; color: #107895; font-weight: 700; }
+        details.solucion-cuaderno[open] > summary { margin-bottom: 1rem; }
+        </style>
+execute:
+  eval: true
+  echo: true
+  warning: false
+  message: false
+knitr:
+  opts_chunk:
+    dev: ragg_png
+---
+
+```{r}
+#| label: configurar-actividades
+#| include: false
+if (!isTRUE(l10n_info()[["UTF-8"]])) {
+  for (configuracion in c("Spanish_Spain.utf8", "es_ES.UTF-8", "C.UTF-8",
+                          "en_US.UTF-8")) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", configuracion)))) break
+  }
+}
+num <- function(x, d = 2) {
+  formatC(x, format = "f", digits = d, decimal.mark = ",")
+}
+pval <- function(p) {
+  if (p < 0.001) "p < 0,001" else paste0("p = ", num(p, 3))
+}
+options(width = 82)
+```
+
+# Antes de empezar
+
+Vas a desarrollar un mini-análisis de la satisfacción con la vida en **Alemania**, usando la ESS11. La pregunta conecta la confianza social, la situación económica del hogar y el bienestar. Las soluciones ofrecen un recorrido posible que puedes usar para comprobar tu trabajo.
+
+**Completa los ejercicios 1 a 3 después de la sesión 1.** Los ejercicios 4 a 7 continúan el análisis cuando hayas trabajado la regresión en la sesión 2. Puedes guardar el mismo Quarto e ir completándolo.
+
+Para cada ejercicio, escribe tu código, ejecútalo y explica el resultado con tus palabras. Abre primero la pista si te atascas y después la solución. Las soluciones utilizan objetos de los ejercicios anteriores, por lo que debes ejecutarlas en orden.
+
+Puedes consultar el [cuaderno de la sesión 1](cuaderno-taller-3-sesion-1.html) y las [diapositivas](taller-3/sesion-1/#/title-slide).
+
+## Archivos de partida
+
+1. Descarga [ESS11e04_2.zip](datos/taller-3/sesion-1/ESS11e04_2.zip), descomprímelo y coloca el DTA en `datos/ESS11e04_2.dta` dentro de tu proyecto.
+
+2. Descarga el [script de preparación](taller-3/sesion-1/preparar-actividades.R){download="preparar-actividades.R"} y guárdalo en la carpeta principal de tu proyecto.
+
+3. Crea un Quarto para tu mini-análisis en esa misma carpeta. También puedes [descargar el Quarto de estas actividades](https://laboratorio-polisociolab.github.io/R-workshop/taller-3/sesion-1/actividades-sesion-1.qmd){download="actividades-sesion-1.qmd"} y trabajar sobre él.
+
+El script selecciona Alemania y prepara las variables de la actividad. Conserva los valores ausentes y define las categorías de referencia. Se incluye para que puedas empezar a analizar directamente.
+
+| Variable | Qué representa | Unidad o categorías |
+|:--|:--|:--|
+| `satisfaccion_vida` | Satisfacción con la vida | 0 a 10 |
+| `confianza_social` | Confianza en otras personas | 0 a 10 |
+| `dificultad` | Situación económica del hogar | Sin dificultad / con dificultad |
+| `edad` | Edad | Años |
+| `sexo` | Sexo registrado en la ESS | Hombre / mujer |
+| `educacion` | Nivel educativo agrupado | Baja / media / alta |
+
+En el script, las respuestas de ingresos del hogar 1–2 se agrupan como «Sin dificultad» y 3–4 como «Con dificultad». Los códigos educativos 1–2 forman «Baja», 3–5 «Media» y 6–7 «Alta».
+
+## Qué significan M1 y M2
+
+**M1** significa «modelo 1» y **M2**, «modelo 2». Son dos análisis de la misma variable de resultado, con distinta información explicativa.
+
+| Modelo | Qué incluimos | Qué pregunta permite responder |
+|:--|:--|:--|
+| M1 | Confianza social | ¿Cómo se asocian confianza y satisfacción? |
+| M2 | Confianza, dificultad económica, edad, sexo y educación | ¿Cómo se asocian confianza y satisfacción al comparar personas con iguales valores de las otras variables del modelo? |
+
+M1 está **anidado** en M2 porque M2 contiene todo lo que había en M1 y añade variables. Ajustar por ellas permite describir una asociación condicional. La selección de controles debe justificarse por la pregunta y el conocimiento del tema. Un modelo ajustado, por sí solo, no demuestra una relación causal.
+
+# 1. Formula una pregunta y dos hipótesis
+
+Escribe una pregunta que pueda responderse con estas variables. Propón dos hipótesis sustantivas, con una dirección esperada. Después escribe H₀ y H₁ estadísticas para cada contraste.
+
+- Una hipótesis debe relacionar confianza social y satisfacción.
+- La otra debe comparar la satisfacción según la dificultad económica.
+- Explica qué resultado pondría en cuestión cada expectativa.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+Una hipótesis sustantiva expresa lo que esperas observar. En los contrastes, H₀ especifica una correlación de cero o una diferencia de medias de cero. Puedes usar pruebas bilaterales y valorar después si el signo observado coincide con tu expectativa.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+**Pregunta.** ¿Cómo se relacionan la confianza social y la situación económica del hogar con la satisfacción con la vida entre las personas entrevistadas en Alemania?
+
+**Hipótesis sustantiva 1.** Quienes confían más en otras personas presentan mayor satisfacción con la vida. Para Pearson, H₀ plantea que la correlación poblacional es cero y H₁ que es distinta de cero. Nuestra expectativa sustantiva es que el signo sea positivo.
+
+**Hipótesis sustantiva 2.** Quienes tienen dificultades económicas presentan una satisfacción media menor. Para Welch, H₀ plantea medias poblacionales iguales y H₁ distintas. Nuestra expectativa es una media menor en «Con dificultad».
+
+Una correlación negativa o una diferencia de medias en la dirección opuesta cuestionarían esas expectativas. Un resultado no significativo exige examinar también la estimación y su intervalo antes de sacar conclusiones.
+
+</details>
+
+# 2. Ejecuta la preparación y comprueba los casos
+
+Carga el script y los paquetes de la sesión 1. Para la continuación de regresión necesitaremos también `broom` y `modelsummary`. Instala los paquetes que falten una sola vez en la consola.
+
+```{r}
+#| eval: false
+install.packages(c("tidyverse", "haven", "effectsize", "car",
+                   "broom", "modelsummary"))
+```
+
+```{r}
+source("preparar-actividades.R", encoding = "UTF-8")
+library(effectsize)
+library(car)
+
+nrow(datos_actividad)
+```
+
+1. Cuenta cuántas personas tienen respuesta en cada variable.
+2. Comprueba los grupos de `dificultad`, `sexo` y `educacion`.
+3. Explica por qué el número de casos puede variar entre contrastes.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+`sum(!is.na(variable))` cuenta respuestas conocidas. Usa `count()` para revisar las categorías. Para cada análisis, necesitas las respuestas de todas las variables que intervienen en él.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+datos_actividad |>
+  summarise(
+    casos = n(),
+    satisfaccion_valida = sum(!is.na(satisfaccion_vida)),
+    confianza_valida = sum(!is.na(confianza_social)),
+    dificultad_valida = sum(!is.na(dificultad)),
+    edad_valida = sum(!is.na(edad)),
+    sexo_valido = sum(!is.na(sexo)),
+    educacion_valida = sum(!is.na(educacion))
+  ) |>
+  knitr::kable()
+
+datos_actividad |> count(dificultad)
+datos_actividad |> count(sexo)
+datos_actividad |> count(educacion)
+```
+
+Disponemos de **`{r} nrow(datos_actividad)` registros de Alemania**. La preparación mantiene los casos con algún dato ausente. Cada contraste utilizará las filas con las dos variables correspondientes conocidas.
+
+</details>
+
+# 3. Aplica dos contrastes bivariantes
+
+## 3.1. Confianza social y satisfacción con la vida
+
+1. Describe la relación con un gráfico y plantea el contraste.
+2. Valora si Pearson resulta adecuado. Comprueba la relación también con Spearman.
+3. Informa de r, IC 95 %, p y N. Explica la dirección y magnitud.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+Crea una tabla con las dos respuestas conocidas. `cor.test(x, y)` usa Pearson. Para Spearman, añade `method = "spearman"`. La salida de Pearson incluye el intervalo de confianza.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+datos_cor <- datos_actividad |>
+  drop_na(confianza_social, satisfaccion_vida)
+
+ggplot(datos_cor, aes(confianza_social, satisfaccion_vida)) +
+  geom_count(colour = "#107895", alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE, colour = "#9a2515") +
+  labs(x = "Confianza social (0–10)",
+       y = "Satisfacción con la vida (0–10)", size = "Personas") +
+  theme_minimal()
+
+prueba_r <- cor.test(datos_cor$confianza_social,
+                     datos_cor$satisfaccion_vida)
+prueba_r
+prueba_rho <- cor.test(datos_cor$confianza_social,
+                       datos_cor$satisfaccion_vida,
+                       method = "spearman", exact = FALSE)
+prueba_rho
+```
+
+Pearson resume la asociación lineal. La recta y la nube permiten revisar su forma y las combinaciones extremas. Spearman compara rangos y ofrece otra descripción de la asociación.
+
+**Redacción de referencia.** En estos registros de Alemania, la confianza social se asocia con la satisfacción con la vida, con r = `{r} num(prueba_r$estimate)`, IC 95 % [`{r} num(prueba_r$conf.int[1])`; `{r} num(prueba_r$conf.int[2])`], `{r} pval(prueba_r$p.value)`, N = `{r} nrow(datos_cor)`. El signo indica la dirección y el valor de r permite valorar su magnitud. La asociación de Spearman es ρ = `{r} num(prueba_rho$estimate)`.
+
+</details>
+
+## 3.2. Satisfacción según la dificultad económica
+
+1. Obtén N, media y desviación típica de cada grupo.
+2. Compara las distribuciones y aplica la t de Welch.
+3. Calcula la d de Cohen e informa de la diferencia de medias y su IC 95 %.
+4. Comprueba el resultado con Wilcoxon-Mann-Whitney y explica qué pregunta responde esa alternativa.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+Usa `t.test(satisfaccion_vida ~ dificultad, data = ...)`. La diferencia y su intervalo siguen el orden de los grupos de la salida. `wilcox.test()` compara rangos y no contrasta directamente la igualdad de medias.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+datos_t <- datos_actividad |>
+  drop_na(dificultad, satisfaccion_vida)
+
+datos_t |>
+  group_by(dificultad) |>
+  summarise(
+    casos = n(),
+    media = mean(satisfaccion_vida),
+    desviacion = sd(satisfaccion_vida),
+    .groups = "drop"
+  ) |>
+  knitr::kable(digits = 2)
+
+ggplot(datos_t, aes(dificultad, satisfaccion_vida)) +
+  geom_boxplot(fill = "#e3f0f4", colour = "#107895") +
+  labs(x = NULL, y = "Satisfacción con la vida (0–10)") +
+  theme_minimal()
+
+prueba_t <- t.test(satisfaccion_vida ~ dificultad, data = datos_t)
+prueba_t
+d_t <- cohens_d(satisfaccion_vida ~ dificultad,
+                data = datos_t, pooled_sd = FALSE)
+d_t
+wilcox.test(satisfaccion_vida ~ dificultad, data = datos_t,
+            exact = FALSE)
+```
+
+Welch admite varianzas diferentes entre grupos. La d usa aquí una desviación de referencia calculada sin agrupar las varianzas. Wilcoxon-Mann-Whitney aporta una comparación de rangos que debe interpretarse junto a las formas de las distribuciones.
+
+**Redacción de referencia.** La diferencia media «Sin dificultad» menos «Con dificultad» es de `{r} num(-diff(prueba_t$estimate))` puntos, IC 95 % [`{r} num(prueba_t$conf.int[1])`; `{r} num(prueba_t$conf.int[2])`], t(`{r} num(prueba_t$parameter, 1)`) = `{r} num(prueba_t$statistic)`, `{r} pval(prueba_t$p.value)`, d = `{r} num(d_t$Cohens_d)`, N = `{r} nrow(datos_t)`.
+
+</details>
+
+# Continuación para la sesión 2 {.unnumbered}
+
+Los apartados siguientes completan el mini-análisis propuesto. Retómalos después de trabajar `lm()`, los controles y la presentación de resultados.
+
+# 4. Ajusta M1 y M2 sobre la misma muestra
+
+Usa `satisfaccion_vida` como resultado y `confianza_social` como predictor central.
+
+- **M1** incluirá solo confianza social.
+- **M2** añadirá dificultad económica, edad, sexo y educación.
+
+Justifica la inclusión de cada variable antes de mirar su p-valor. La situación económica y la educación pueden relacionarse con los recursos y las condiciones de vida; la edad y el sexo permiten describir diferencias sociodemográficas. Su papel como posibles confusores o mediadores requiere una justificación sustantiva adicional.
+
+1. Prepara una muestra común con todas las variables de M2 conocidas.
+2. Ajusta ambos modelos y comprueba que usan las mismas personas.
+3. Interpreta el coeficiente de confianza en sus unidades originales.
+4. Compara R² ajustado y los modelos anidados.
+5. Revisa los residuos y la multicolinealidad antes de redactar.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+`lm(satisfaccion_vida ~ confianza_social, data = datos_modelos)` crea M1. En M2 añade las otras variables con `+`. `drop_na()` sobre todas ellas permite mantener constantes los casos en ambos modelos.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+datos_modelos <- datos_actividad |>
+  drop_na(satisfaccion_vida, confianza_social, dificultad,
+          edad, sexo, educacion)
+
+M1 <- lm(satisfaccion_vida ~ confianza_social,
+         data = datos_modelos)
+
+M2 <- lm(satisfaccion_vida ~ confianza_social + dificultad +
+           edad + sexo + educacion,
+         data = datos_modelos)
+
+stopifnot(
+  nobs(M1) == nobs(M2),
+  identical(rownames(model.frame(M1)), rownames(model.frame(M2)))
+)
+
+summary(M1)
+summary(M2)
+confint(M2)
+
+anova(M1, M2)
+car::vif(M2)
+```
+
+Los dos modelos usan **`{r} nobs(M2)` personas**, de las `{r} nrow(datos_actividad)` de la preparación. El contraste `anova(M1, M2)` evalúa conjuntamente las variables añadidas. Debe leerse junto al cambio de ajuste y al contenido del modelo.
+
+En M1, un punto adicional de confianza se asocia con `{r} num(coef(M1)[["confianza_social"]])` puntos de satisfacción. En M2, la estimación es `{r} num(coef(M2)[["confianza_social"]])` puntos al mantener constantes las otras variables incluidas.
+
+Las referencias de los factores son «Sin dificultad», «Hombre» y «Baja». Los coeficientes de las otras categorías se leen respecto a esas referencias.
+
+```{r}
+#| fig-width: 8
+#| fig-height: 4.5
+plot(M2, which = 1)
+plot(M2, which = 2)
+```
+
+El primer gráfico ayuda a revisar curvatura y cambios de dispersión. El segundo compara los residuos con una distribución normal. Si detectas patrones claros, documenta la limitación y revisa la especificación y la estimación de la incertidumbre antes de interpretar. Los intervalos mostrados aquí son los del modelo lineal clásico.
+
+</details>
+
+# 5. Exporta una tabla comparativa
+
+Crea **una tabla HTML** con M1 y M2 en columnas. Debe mostrar coeficientes, IC 95 %, N y R² ajustado, con nombres comprensibles. Guárdala en `outputs/tabla_m1_m2.html` y ábrela para revisar cómo se ve.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+`modelsummary()` recibe una lista de modelos. Con `statistic = "conf.int"` añade los intervalos y con `output` puedes indicar el archivo HTML.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+library(modelsummary)
+
+modelos <- list("M1" = M1, "M2" = M2)
+
+etiquetas <- c(
+  "(Intercept)" = "Constante",
+  "confianza_social" = "Confianza social",
+  "dificultadCon dificultad" = "Con dificultad (ref. sin dificultad)",
+  "edad" = "Edad (años)",
+  "sexoMujer" = "Mujer (ref. hombre)",
+  "educacionMedia" = "Educación media (ref. baja)",
+  "educacionAlta" = "Educación alta (ref. baja)"
+)
+
+ajuste <- tibble(
+  raw = c("nobs", "r.squared", "adj.r.squared"),
+  clean = c("N", "R²", "R² ajustado"),
+  fmt = c(0, 3, 3)
+)
+
+dir.create("outputs", showWarnings = FALSE)
+
+modelsummary(
+  modelos,
+  coef_map = etiquetas,
+  statistic = "conf.int",
+  gof_map = ajuste,
+  stars = FALSE,
+  fmt = 3,
+  title = "Satisfacción con la vida en Alemania · ESS11",
+  notes = "Coeficientes e IC 95 %. Misma muestra en M1 y M2. Análisis sin ponderación.",
+  output = "outputs/tabla_m1_m2.html"
+)
+```
+
+La tabla está en `outputs/`. Los espacios vacíos de M1 corresponden a variables que se incorporan en M2. Puedes consultar la versión generada de referencia en la descarga de resultados al final de esta página.
+
+</details>
+
+# 6. Exporta un gráfico de coeficientes
+
+Un **coefficient plot** representa cada coeficiente como un punto y su intervalo de confianza como una línea. Prepara un gráfico que permita comparar los dos modelos y guárdalo como `outputs/coeficientes_m1_m2.png`.
+
+1. Usa `broom::tidy()` con `conf.int = TRUE`.
+2. Identifica de qué modelo procede cada fila.
+3. Excluye la constante, añade una línea vertical en cero y etiqueta las variables.
+4. Recuerda que los predictores tienen unidades diferentes al comparar magnitudes.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+Reúne las salidas de `tidy()` con `bind_rows(..., .id = "modelo")`. Las columnas `estimate`, `conf.low` y `conf.high` contienen el punto y los límites del intervalo.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución</summary>
+
+```{r}
+coeficientes <- bind_rows(
+  M1 = broom::tidy(M1, conf.int = TRUE),
+  M2 = broom::tidy(M2, conf.int = TRUE),
+  .id = "modelo"
+) |>
+  filter(term != "(Intercept)") |>
+  mutate(variable = factor(
+    term,
+    levels = rev(names(etiquetas)[-1]),
+    labels = rev(unname(etiquetas)[-1])
+  ))
+
+grafico_coeficientes <- ggplot(
+  coeficientes,
+  aes(x = estimate, y = variable, colour = modelo)
+) +
+  geom_vline(xintercept = 0, linetype = "dashed", colour = "grey50") +
+  geom_pointrange(
+    aes(xmin = conf.low, xmax = conf.high),
+    position = position_dodge(width = 0.5)
+  ) +
+  scale_colour_manual(values = c(M1 = "#107895", M2 = "#9a2515")) +
+  labs(
+    x = "Coeficiente e IC 95 % · puntos de satisfacción",
+    y = NULL, colour = "Modelo",
+    caption = "Alemania · ESS11. Misma muestra, sin ponderación."
+  ) +
+  theme_minimal()
+
+grafico_coeficientes
+
+ggsave(
+  "outputs/coeficientes_m1_m2.png",
+  plot = grafico_coeficientes,
+  width = 10, height = 6, dpi = 180
+)
+```
+
+Compara primero los puntos de confianza social entre modelos, que representan la misma unidad. Para los factores, la etiqueta indica la categoría de referencia. La ausencia de puntos de M1 en las otras filas se debe a que esas variables solo aparecen en M2.
+
+</details>
+
+# 7. Redacta la interpretación en una página como máximo
+
+Redacta un texto con estos elementos:
+
+1. Pregunta, hipótesis y datos utilizados, indicando país y casos.
+2. Resultados de los dos contrastes, con magnitud e incertidumbre.
+3. Diferencia entre M1 y M2, controles incorporados y cambio de la estimación.
+4. Una conclusión sustantiva y las limitaciones del análisis.
+
+La tabla y el gráfico pueden ir como archivos separados. Evita copiar las salidas completas de R dentro del texto.
+
+<details class="solucion-cuaderno"><summary>Ver pista</summary>
+
+Explica cuántos puntos de satisfacción corresponden a una diferencia de un punto de confianza. Distingue la comparación bivariante de la ajustada e indica qué información aportan el intervalo de confianza y el tamaño del efecto.
+
+</details>
+
+<details class="solucion-cuaderno"><summary>Ver solución orientativa</summary>
+
+```{r}
+#| include: false
+b1 <- broom::tidy(M1, conf.int = TRUE) |>
+  filter(term == "confianza_social")
+b2 <- broom::tidy(M2, conf.int = TRUE) |>
+  filter(term == "confianza_social")
+```
+
+**Pregunta y datos.** Analizamos si la confianza social y la situación económica se asocian con la satisfacción con la vida en Alemania, usando la ESS11, edición 4.2. Esperamos una asociación positiva con la confianza y menor satisfacción entre quienes tienen dificultades económicas.
+
+**Contrastes.** La correlación de Pearson es r = `{r} num(prueba_r$estimate)`, IC 95 % [`{r} num(prueba_r$conf.int[1])`; `{r} num(prueba_r$conf.int[2])`], `{r} pval(prueba_r$p.value)`, N = `{r} nrow(datos_cor)`. La media sin dificultad económica supera a la media con dificultad en `{r} num(-diff(prueba_t$estimate))` puntos, IC 95 % [`{r} num(prueba_t$conf.int[1])`; `{r} num(prueba_t$conf.int[2])`], `{r} pval(prueba_t$p.value)`, d = `{r} num(d_t$Cohens_d)`, N = `{r} nrow(datos_t)`.
+
+**Modelos.** Con una muestra común de `{r} nobs(M2)` casos, la pendiente de confianza social pasa de `{r} num(b1$estimate)` en M1 a `{r} num(b2$estimate)` en M2. En M2, un punto adicional de confianza se asocia con `{r} num(b2$estimate)` puntos de satisfacción, IC 95 % [`{r} num(b2$conf.low)`; `{r} num(b2$conf.high)`], al mantener constantes dificultad económica, edad, sexo y educación. El R² ajustado pasa de `{r} num(summary(M1)$adj.r.squared, 3)` a `{r} num(summary(M2)$adj.r.squared, 3)`.
+
+**Conclusión y alcance.** Las estimaciones describen asociaciones en los registros analizados. El cambio entre modelos debe interpretarse atendiendo a las variables incorporadas y a sus intervalos. El análisis utiliza casos completos, contrastes clásicos y resultados sin ponderación. Para hacer inferencias poblacionales con la ESS hay que incorporar sus pesos y su diseño muestral. El ajuste por controles requiere justificación y no establece causalidad.
+
+</details>
+
+# Revisa y entrega tu mini-análisis
+
+| Producto | Qué revisar |
+|:--|:--|
+| Quarto del análisis | Código en orden y ejecutable desde cero |
+| Dos hipótesis y dos contrastes | Pregunta, supuestos, magnitud, IC, p y N |
+| M1 y M2 | Misma muestra, controles justificados y referencias identificadas |
+| Una tabla comparativa | `tabla_m1_m2.html`, con IC 95 % y ajuste |
+| Un gráfico de coeficientes | `coeficientes_m1_m2.png`, con unidades e intervalos |
+| Interpretación | Una página como máximo y lenguaje de asociación |
+
+Para la sesión 1, deja completados los dos contrastes y tu interpretación provisional. Retoma los modelos y sus productos al trabajar la sesión 2.
+
+[Descargar la tabla y el gráfico de referencia](datos/taller-3/sesion-1/resultados-actividades.zip){.btn .btn-primary download="resultados-actividades.zip"}
+
+## Datos y documentación
+
+European Social Survey European Research Infrastructure (ESS ERIC) (2026). *ESS11 - integrated file, edition 4.2*. Sikt. [Procedencia](https://doi.org/10.21338/ess11e04_2). Datos bajo [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+Para consultar las funciones nuevas, puedes acudir a la documentación de [modelsummary](https://modelsummary.com/vignettes/modelsummary.html) y de [broom::tidy() para modelos lineales](https://broom.tidymodels.org/reference/tidy.lm.html).
