@@ -1,0 +1,1113 @@
+---
+title: "Cuaderno del taller 3 · sesión 1"
+subtitle: "De describir a inferir: análisis bivariante con el bienestar en la ESS11"
+author: "Taller 3 · Sesión 1"
+lang: es
+format:
+  html:
+    output-file: cuaderno-taller-3-sesion-1.html
+    toc: true
+    toc-depth: 2
+    toc-title: "Contenido"
+    number-sections: true
+    code-tools: true
+    code-copy: true
+    embed-resources: true
+    theme: cosmo
+    mainfont: 'Arial, "Helvetica Neue", Helvetica, sans-serif'
+    fontsize: 17px
+    grid:
+      body-width: 860px
+      margin-width: 260px
+    include-in-header:
+      text: |
+        <style>
+        main .cell { min-width: 0; }
+        main .cell-output-display { max-width: 100%; overflow-x: auto; }
+        main pre { max-width: 100%; overflow-x: auto; }
+        </style>
+execute:
+  eval: true
+  echo: true
+  warning: false
+  message: false
+---
+
+::: callout-note
+## Cómo usar este cuaderno
+
+1.  **Guárdalo** en la carpeta de tu proyecto, junto a una carpeta `datos/` que contenga el archivo `ESS11e04_2.dta`.
+
+2.  **Ejecuta los bloques en orden**, de arriba abajo: cada uno utiliza objetos creados en los anteriores.
+
+3.  **Cambia variables y valores** y vuelve a ejecutar para ver qué ocurre. El archivo original de `datos/` no se modifica en ningún momento.
+
+Contiene los ejemplos de la presentación, en el mismo orden. Cada pregunta se resuelve siguiendo los **cinco pasos del flujo de trabajo** (describir, elegir la prueba, comprobar los supuestos, contrastar y medir el efecto, redactar). Al final encontrarás la práctica de la sesión con pistas y soluciones desplegables. Intenta resolver cada ejercicio antes de abrir su solución.
+
+[Descargar este cuaderno en Quarto](https://laboratorio-polisociolab.github.io/R-workshop/taller-3/sesion-1/cuaderno-sesion-1.qmd){.btn .btn-primary download="cuaderno-sesion-1.qmd"}
+
+[Consultar la presentación](https://laboratorio-polisociolab.github.io/R-workshop/taller-3/sesion-1/#/title-slide){.btn .btn-outline-primary target="_blank" rel="noopener"}
+:::
+
+::: callout-important
+## Descargar y preparar los datos
+
+Descarga [ESS11e04_2.zip desde Materiales](https://laboratorio-polisociolab.github.io/R-workshop/materiales.html#taller-3-sesion-1-ess11). Descomprime el ZIP y guarda `ESS11e04_2.dta` en la subcarpeta `datos/` de tu proyecto. El archivo HTML que lo acompaña es el libro de códigos. Para ejecutar el cuaderno, abre tu proyecto en RStudio y comprueba con `getwd()` que esa carpeta contiene `datos/`.
+
+European Social Survey European Research Infrastructure (ESS ERIC) (2026). *ESS11 - integrated file, edition 4.2*. Sikt. [Procedencia](https://doi.org/10.21338/ess11e04_2). Los datos se distribuyen bajo [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) y también se pueden obtener gratuitamente en el [portal oficial](https://ess.sikt.no). El libro de códigos tiene licencia [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+:::
+
+# Preparación
+
+Este primer bloque evita que las tildes, las eñes y los guiones largos aparezcan como `<U+00ED>` en Windows. Solo actúa si R no trabaja en UTF-8 (habitual en versiones de R anteriores a la 4.2) y tiene que ejecutarse **solo y antes que el resto**:
+
+```{r}
+#| label: codificacion
+if (!isTRUE(l10n_info()[["UTF-8"]])) {
+  for (configuracion in c("Spanish_Spain.utf8", "es_ES.UTF-8", "C.UTF-8",
+                          "en_US.UTF-8", "Spanish_Spain.1252", "Spanish")) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", configuracion)))) break
+  }
+}
+```
+
+Hoy usamos tres paquetes nuevos. Se instalan **una sola vez**, así que este bloque no se ejecuta al renderizar: copia la orden en la consola la primera vez.
+
+```{r}
+#| eval: false
+install.packages(c("janitor", "effectsize", "car"))
+```
+
+```{r}
+library(tidyverse)   # preparar, resumir y graficar (talleres 1 y 2)
+library(haven)       # leer archivos de Stata (.dta)
+library(janitor)     # tablas de contingencia con tabyl()
+library(effectsize)  # tamaños del efecto: V de Cramér, d de Cohen, eta²
+library(car)         # leveneTest()
+```
+
+Dos funciones auxiliares para escribir las cifras del texto con coma decimal (`num()`, `gl()`) y los p-valores en el formato habitual (`pval()`):
+
+```{r}
+num <- function(x, d = 2) formatC(x, format = "f", digits = d,
+                                  decimal.mark = ",", big.mark = ".")
+gl <- function(x, d = 1) formatC(x, format = "f", digits = d, decimal.mark = ",")
+pval <- function(p) if (p < 0.001) "p < 0,001" else paste0("p = ", num(p, 3))
+```
+
+# Preparar los datos
+
+## Importar y seleccionar
+
+Leemos el archivo completo de la ESS11 (toda Europa), elegimos las ocho variables que necesitamos y les damos nombres en español con `nombre_nuevo = nombre_original`. `zap_labels()` quita las etiquetas de Stata y deja los códigos numéricos. Las respuestas «No sabe» o «No contesta» ya llegan como `NA`.
+
+```{r}
+datos <- read_dta("datos/ESS11e04_2.dta") |>
+  select(pais = cntry, satisfaccion_vida = stflife,
+         ingresos_hogar = hincfel, salud = health, sexo = gndr,
+         educacion = eisced, confianza_social = ppltrst,
+         decil_ingresos = hinctnta) |>
+  zap_labels()
+
+dim(datos)
+```
+
+| Variable | Qué mide | Escala |
+|:---|:---|:---|
+| `satisfaccion_vida` | Satisfacción con la vida | 0 (nada) a 10 (totalmente) |
+| `ingresos_hogar` | Cómo se vive con los ingresos del hogar | 1 (cómodamente) a 4 (muy difícil) |
+| `salud` | Salud autopercibida | 1 (muy buena) a 5 (muy mala) |
+| `sexo` | Sexo | 1 hombre, 2 mujer |
+| `educacion` | Nivel educativo (ISCED) | 1 a 7 |
+| `confianza_social` | Se puede confiar en la mayoría de la gente | 0 a 10 |
+| `decil_ingresos` | Decil de ingresos del hogar en su país | 1 a 10 |
+
+## Recodificar en categorías con sentido
+
+Agrupamos categorías **antes** de contrastar nada: la dificultad económica en dos grupos, la salud en tres (solo 22 personas declaran salud «muy mala» en España) y la educación en tres niveles. Después guardamos en `datos_es` las entrevistas de España; `datos` sigue teniendo toda Europa.
+
+```{r}
+datos <- datos |>
+  mutate(
+    dificultad = case_when(ingresos_hogar %in% 1:2 ~ "Sin dificultad",
+                           ingresos_hogar %in% 3:4 ~ "Con dificultad"),
+    dificultad = factor(dificultad, levels = c("Sin dificultad", "Con dificultad")),
+    salud = case_when(salud %in% 1:2 ~ "Buena o muy buena",
+                      salud == 3     ~ "Regular",
+                      salud %in% 4:5 ~ "Mala o muy mala"),
+    salud = factor(salud, levels = c("Buena o muy buena", "Regular", "Mala o muy mala")),
+    sexo = factor(sexo, levels = 1:2, labels = c("Hombre", "Mujer")),
+    educacion = case_when(educacion %in% 1:2 ~ "Baja",
+                          educacion %in% 3:5 ~ "Media",
+                          educacion %in% 6:7 ~ "Alta"),
+    educacion = factor(educacion, levels = c("Baja", "Media", "Alta"))
+  )
+
+datos_es <- datos |> filter(pais == "ES")
+nrow(datos_es)
+```
+
+No aplicamos `drop_na()` a toda la tabla: cada función de contraste elimina por sí misma los casos con `NA` en las variables que usa.
+
+# Cierre descriptivo: cuantiles e IQR
+
+## Cuantiles
+
+Un **cuantil** es el valor que deja por debajo un porcentaje de casos. La mediana es el cuantil 0,5.
+
+```{r}
+quantile(datos_es$satisfaccion_vida,
+         probs = c(0.10, 0.25, 0.50, 0.75, 0.90),
+         na.rm = TRUE)
+```
+
+## Rango intercuartílico
+
+El **rango intercuartílico** (IQR = Q3 − Q1) es la amplitud del 50 % central de los casos: la caja de un diagrama de caja.
+
+```{r}
+IQR(datos_es$satisfaccion_vida, na.rm = TRUE)
+```
+
+Por grupos de salud:
+
+```{r}
+datos_es |>
+  drop_na(salud, satisfaccion_vida) |>
+  group_by(salud) |>
+  summarise(q1 = quantile(satisfaccion_vida, 0.25),
+            mediana = median(satisfaccion_vida),
+            q3 = quantile(satisfaccion_vida, 0.75),
+            rango_iq = IQR(satisfaccion_vida))
+```
+
+La mediana y el IQR apenas cambian aunque haya valores extremos: dependen solo del orden de los casos. Por eso se dice que son medidas robustas, preferibles con variables asimétricas u ordinales.
+
+# Fundamentos de inferencia
+
+## Un experimento: 1.000 muestras de la misma población
+
+Tratamos toda Europa como si fuera la población y sacamos 1.000 muestras al azar de 100 personas. `set.seed()` hace que el azar sea reproducible: con la misma semilla, obtendrás los mismos resultados.
+
+```{r}
+set.seed(2026)
+poblacion <- na.omit(datos$satisfaccion_vida)
+
+medias_100 <- replicate(1000,
+  mean(sample(poblacion, size = 100)))
+
+sd(medias_100)   # error estándar con n = 100
+```
+
+Repetimos con muestras de 1.000 personas y comparamos las dos distribuciones de medias:
+
+```{r}
+medias_1000 <- replicate(1000, mean(sample(poblacion, size = 1000)))
+sd(medias_1000)  # error estándar con n = 1.000
+
+bind_rows(tibble(media = medias_100, n = "Muestras de 100"),
+          tibble(media = medias_1000, n = "Muestras de 1.000")) |>
+  ggplot(aes(x = media, fill = n)) +
+  geom_histogram(binwidth = 0.05, position = "identity",
+                 alpha = 0.7, colour = "white") +
+  geom_vline(xintercept = mean(poblacion), linetype = "dashed") +
+  labs(x = "Media de satisfacción de cada muestra",
+       y = "Número de muestras", fill = NULL) +
+  theme_minimal()
+```
+
+Las medias se agrupan alrededor de la media de la población (línea discontinua), y oscilan mucho menos con muestras grandes.
+
+## Las tres funciones del experimento
+
+```{r}
+set.seed(2026)
+sample(1:10, size = 3)
+
+set.seed(2026)
+sample(1:10, size = 3)  # igual
+
+replicate(3, mean(sample(poblacion, size = 100)))
+```
+
+1.  **`set.seed()`: fijar el azar.** R genera el azar a partir de un número inicial, la **semilla**. Con la misma semilla, todos obtenemos los mismos resultados: el análisis es reproducible. El número elegido es arbitrario.
+
+2.  **`sample()`: sacar una muestra.** Elige `size` elementos al azar de un vector, sin repetir. Es lo que hace una encuesta: seleccionar personas de la población.
+
+3.  **`replicate()`: repetir.** Repite una operación n veces y guarda todos los resultados en un vector. Así simulamos lo que no podemos hacer en la realidad: repetir la encuesta muchas veces.
+
+## Cuatro conceptos para medir la incertidumbre
+
+::: callout-note
+## Error muestral
+
+Diferencia entre lo que mide la **muestra** y el valor real de la **población**. No es una equivocación: se debe al azar de quién ha sido seleccionado.
+:::
+
+::: callout-tip
+## Error estándar
+
+Cuánto **varía** una estimación (e.g. una media) de una muestra a otra. Es la desviación típica de las medias del experimento. Baja al aumentar la muestra.
+:::
+
+::: callout-important
+## Intervalo de confianza al 95 %
+
+Rango de valores **plausibles para la población**: aproximadamente, la media ± 2 errores estándar. Habla de la **media**, no de las personas.
+:::
+
+::: callout-warning
+## Margen de error
+
+La mitad de la anchura del intervalo: lo que se suma y se resta a la estimación. Es el «± 3 puntos» de las encuestas en prensa.
+:::
+
+## Error estándar, intervalo de confianza y margen de error en R
+
+`t.test()` aplicado a una sola variable devuelve el intervalo de confianza de su media:
+
+```{r}
+ic_es <- t.test(datos_es$satisfaccion_vida)$conf.int
+ic_eu <- t.test(datos$satisfaccion_vida)$conf.int
+ic_es[1:2]
+ic_eu[1:2]
+```
+
+Para ver de dónde sale, calculamos paso a paso el error estándar (la desviación típica dividida por la raíz del número de casos) y el margen de error (el error estándar multiplicado por el valor de t que deja un 2,5 % en cada cola, casi 1,96 con muestras grandes):
+
+```{r}
+n <- sum(!is.na(datos_es$satisfaccion_vida))
+error_estandar <- sd(datos_es$satisfaccion_vida, na.rm = TRUE) / sqrt(n)
+margen <- qt(0.975, df = n - 1) * error_estandar
+c(error_estandar, margen)
+
+diff(ic_es) / 2   # el mismo margen, a partir del intervalo
+```
+
+|   | España | Europa |
+|:---|---:|---:|
+| Media | `{r} num(mean(datos_es$satisfaccion_vida, na.rm = TRUE))` | `{r} num(mean(datos$satisfaccion_vida, na.rm = TRUE))` |
+| IC 95 % | [`{r} num(ic_es[1])`; `{r} num(ic_es[2])`] | [`{r} num(ic_eu[1])`; `{r} num(ic_eu[2])`] |
+| Margen de error | ± `{r} num(diff(ic_es) / 2)` | ± `{r} num(diff(ic_eu) / 2)` |
+| N | `{r} num(n, 0)` | `{r} num(sum(!is.na(datos$satisfaccion_vida)), 0)` |
+
+Europa tiene unas 27 veces más entrevistas y un margen de error unas 5 veces menor: el margen se reduce con la raíz cuadrada del tamaño de la muestra.
+
+## La lógica del contraste de hipótesis
+
+1.  **Hipótesis nula (H₀):** «no hay diferencia o relación en la población». Es el punto de partida.
+
+2.  **Hipótesis alternativa (H₁):** «sí hay diferencia o relación». Lo que queremos comprobar.
+
+3.  **Estadístico:** mide cuánto se alejan los datos de lo que esperaríamos si H₀ fuera cierta (t, χ², F…).
+
+4.  **p-valor y decisión:** si p < 0,05, **rechazamos H₀**. Si no, **no la rechazamos**, que no es lo mismo que aceptarla.
+
+::: callout-note
+## Ejemplo de la sesión: situación económica y satisfacción
+
+**H₀:** en la población, la satisfacción media es igual con y sin dificultades económicas. **H₁:** es distinta. **Estadístico:** t de Welch, que compara la diferencia de medias con lo que variaría por azar. **Decisión:** p < 0,001, así que rechazamos H₀: quienes tienen dificultades están menos satisfechos. Lo calculamos en la pregunta 4.
+:::
+
+## Qué significa (y qué no) un p-valor
+
+Un p-valor **es** la probabilidad de obtener una diferencia como la observada, o mayor, si H₀ fuera cierta: una medida de compatibilidad entre los datos y H₀, muy dependiente del tamaño de la muestra. **No es** la probabilidad de que H₀ sea cierta, ni una medida del tamaño o la importancia del efecto, ni una frontera mágica (p = 0,049 y p = 0,051 dicen casi lo mismo).
+
+Cuatro ejemplos con la ESS11, que veremos con detalle a lo largo de la sesión:
+
+```{r}
+ej_t_dif <- t.test(satisfaccion_vida ~ dificultad, data = datos_es)
+ej_edu_es <- summary(aov(satisfaccion_vida ~ educacion, data = datos_es))[[1]][["Pr(>F)"]][1]
+ej_t_sexo_es <- t.test(satisfaccion_vida ~ sexo, data = datos_es)
+ej_t_sexo_eu <- t.test(satisfaccion_vida ~ sexo, data = datos)
+```
+
+| Ejemplo con la ESS11 | p-valor | Cómo se lee |
+|:---|:---|:---|
+| Satisfacción según situación económica (España) | `{r} pval(ej_t_dif$p.value)` | Muy incompatible con H₀: hay diferencia |
+| Satisfacción según educación (España) | `{r} pval(ej_edu_es)` | Compatible con H₀: no se detecta diferencia, lo que no prueba que no exista |
+| Satisfacción según sexo (España) | `{r} pval(ej_t_sexo_es$p.value)` | Muy compatible con H₀: diferencia de unas 4 centésimas |
+| Satisfacción según sexo (Europa) | `{r} pval(ej_t_sexo_eu$p.value)` | Significativa por los 50.000 casos, pero la diferencia es menor de una décima |
+
+::: callout-tip
+## Cómo leer el p-valor en todas las pruebas
+
+Es la probabilidad de obtener un resultado como el observado, o más extremo, **si en la población no hubiera relación** (H₀). Como referencia: p < 0,001, evidencia muy fuerte contra H₀; p < 0,01, fuerte; p < 0,05, moderada; p ≥ 0,05, insuficiente (no se rechaza H₀). Significativo no quiere decir importante: para eso está el tamaño del efecto.
+:::
+
+# El flujo de trabajo
+
+A partir de aquí, cada pregunta se resuelve con los mismos **cinco pasos**, en el mismo orden:
+
+1.  **Describir.** Tabla, medias por grupo o gráfico. Nunca se contrasta algo que no se ha mirado antes: la descripción dice qué esperar y permite detectar errores de codificación.
+
+2.  **Elegir la prueba** según el tipo de variables (tabla de abajo).
+
+3.  **Comprobar los supuestos** de la prueba. Si no se cumplen, recurrir a la alternativa o confirmar el resultado con ella.
+
+4.  **Contrastar y medir el efecto.** El p-valor dice si la relación es distinguible del azar; el tamaño del efecto, si es grande o pequeña.
+
+5.  **Interpretar y redactar** en lenguaje sustantivo, con las cifras escritas mediante código en línea.
+
+| Variables | Prueba | Supuestos que hay que comprobar | Tamaño del efecto | Alternativa |
+|:---|:---|:---|:---|:---|
+| Categórica × categórica | `chisq.test()` | Frecuencias esperadas ≥ 5 | V de Cramér | `fisher.test()` |
+| Cuantitativa × cuantitativa | `cor.test()` (Pearson) | Relación lineal, sin valores extremos que la arrastren | r | Spearman |
+| Cuantitativa × 2 grupos | `t.test()` (Welch) | Normalidad aproximada en cada grupo | d de Cohen | `wilcox.test()` |
+| Cuantitativa × 3 o más grupos | `aov()` + `TukeyHSD()` | Normalidad de los residuos y varianzas parecidas | η² | `oneway.test()`, `kruskal.test()` |
+
+En todas las pruebas hay un supuesto común, la **independencia de las observaciones**. Para evaluarlo necesitamos conocer cómo se seleccionaron las personas y si hay agrupaciones en la muestra. En este cuaderno practicamos las funciones clásicas de R con los registros de la ESS, sin ponderación. Para hacer inferencias poblacionales con la ESS hay que incorporar sus pesos y su diseño muestral.
+
+# Pregunta 1. ¿Se asocian la situación económica y la salud?
+
+## Paso 1. Describir
+
+Porcentajes por fila: dentro de cada grupo económico, cómo se reparte la salud.
+
+```{r}
+datos_es |>
+  tabyl(dificultad, salud, show_na = FALSE) |>
+  adorn_percentages("row") |>
+  adorn_pct_formatting(digits = 1) |>
+  adorn_ns()
+```
+
+```{r}
+datos_es |>
+  drop_na(dificultad, salud) |>
+  ggplot(aes(x = dificultad, fill = salud)) +
+  geom_bar(position = "fill") +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(x = NULL, y = "Porcentaje", fill = "Salud") +
+  theme_minimal()
+```
+
+La salud mala o muy mala es más del doble de frecuente entre quienes tienen dificultades económicas. Falta saber si esa diferencia puede deberse al azar del muestreo.
+
+## Paso 2. Elegir la prueba
+
+Las dos variables son **categóricas**: prueba **χ² de independencia**, con la **V de Cramér** como tamaño del efecto.
+
+## Paso 3. Comprobar los supuestos
+
+La aproximación de χ² solo es fiable si todas las frecuencias **esperadas** (las que habría si las variables fueran independientes) son mayores o iguales que 5:
+
+```{r}
+tabla <- table(datos_es$dificultad, datos_es$salud)
+esperadas <- chisq.test(tabla)$expected
+round(esperadas, 1)
+min(esperadas) >= 5
+```
+
+La menor es `{r} num(min(esperadas), 1)`: el supuesto se cumple. Si no se cumpliera, habría que agrupar categorías o usar `fisher.test()`.
+
+## Paso 4. Contrastar y medir el efecto
+
+H₀: la salud y la situación económica son independientes en la población. H₁: están asociadas.
+
+```{r}
+prueba_chi <- chisq.test(tabla)
+prueba_chi
+
+v_chi <- cramers_v(tabla, adjust = FALSE)
+v_chi
+```
+
+| V de Cramér (tablas con 2 filas o 2 columnas) | Asociación |
+|:---|:---|
+| Menos de 0,10 | Despreciable |
+| 0,10 a 0,30 | Pequeña |
+| 0,30 a 0,50 | Media |
+| 0,50 o más | Grande |
+
+Para saber **dónde** está la asociación, los residuos estandarizados señalan las celdas que más se alejan de lo esperado (por encima de 2 o por debajo de −2):
+
+```{r}
+round(prueba_chi$stdres, 1)
+```
+
+## Paso 5. Interpretar y redactar
+
+```{r}
+pct_mala <- prop.table(tabla, margin = 1)[, "Mala o muy mala"] * 100
+```
+
+> Las personas con dificultades económicas declaran con más frecuencia una salud mala o muy mala que quienes viven sin dificultades (`{r} num(pct_mala["Con dificultad"], 1)` % frente a `{r} num(pct_mala["Sin dificultad"], 1)` %). La asociación es estadísticamente significativa (χ²(`{r} prueba_chi$parameter`, N = `{r} num(sum(tabla), 0)`) = `{r} num(prueba_chi$statistic)`; `{r} pval(prueba_chi$p.value)`), aunque de intensidad débil (V de Cramér = `{r} num(v_chi$Cramers_v)`).
+
+# Pregunta 2. ¿Quienes confían más en los demás están más satisfechos?
+
+## Paso 1. Describir
+
+`geom_jitter()` desplaza un poco cada punto para que no se amontonen en la misma posición:
+
+```{r}
+ggplot(drop_na(datos_es, confianza_social, satisfaccion_vida),
+       aes(x = confianza_social, y = satisfaccion_vida)) +
+  geom_jitter(alpha = 0.15, width = 0.3, height = 0.3) +
+  geom_smooth(method = "lm") +
+  labs(x = "Confianza social (0-10)", y = "Satisfacción (0-10)") +
+  theme_minimal()
+```
+
+Una nube muy dispersa con una ligera inclinación ascendente: cabe esperar una correlación positiva y modesta.
+
+## Paso 2. Elegir la prueba
+
+Las dos variables son escalas de 0 a 10, que tratamos como **cuantitativas**: correlación de **Pearson**, que además es su propio tamaño del efecto.
+
+## Paso 3. Comprobar los supuestos
+
+Pearson mide relaciones **lineales** y es sensible a los **valores extremos**. Para ver si la relación es lineal, calculamos la satisfacción media en cada valor de confianza y comparamos la recta (en azul) con una curva que se adapta libremente a los datos (en rojo):
+
+```{r}
+datos_es |>
+  drop_na(confianza_social, satisfaccion_vida) |>
+  group_by(confianza_social) |>
+  summarise(n = n(), media = mean(satisfaccion_vida))
+```
+
+```{r}
+ggplot(drop_na(datos_es, confianza_social, satisfaccion_vida),
+       aes(x = confianza_social, y = satisfaccion_vida)) +
+  geom_smooth(method = "lm", colour = "blue") +
+  geom_smooth(method = "loess", colour = "red", se = FALSE) +
+  labs(x = "Confianza social (0-10)", y = "Satisfacción (0-10)") +
+  theme_minimal()
+```
+
+1.  **Linealidad:** las medias crecen de forma bastante regular y la curva sigue de cerca a la recta. El supuesto es razonable.
+
+2.  **Valores extremos:** las dos escalas van de 0 a 10, así que no puede haber valores desorbitados que arrastren la correlación.
+
+Con muestras grandes no hace falta comprobar la normalidad de cada variable para el contraste de Pearson.
+
+## Paso 4. Contrastar y medir el efecto
+
+H₀: no hay relación lineal en la población (ρ = 0). H₁: sí la hay (ρ ≠ 0).
+
+```{r}
+prueba_r <- cor.test(datos_es$satisfaccion_vida,
+                     datos_es$confianza_social)
+prueba_r
+```
+
+| r de Pearson (en valor absoluto) | Relación |
+|:---|:---|
+| Menos de 0,10 | Despreciable |
+| 0,10 a 0,30 | Pequeña |
+| 0,30 a 0,50 | Media |
+| 0,50 o más | Grande |
+
+## Paso 5. Interpretar y redactar
+
+> La confianza social se asocia positivamente con la satisfacción con la vida, aunque con intensidad pequeña (r = `{r} num(prueba_r$estimate)`; IC 95 % [`{r} num(prueba_r$conf.int[1])`; `{r} num(prueba_r$conf.int[2])`]; t(`{r} prueba_r$parameter`) = `{r} num(prueba_r$statistic)`; `{r} pval(prueba_r$p.value)`; N = `{r} num(prueba_r$parameter + 2, 0)`).
+
+Correlación no implica causalidad: también puede que las personas satisfechas confíen más, o que una tercera variable influya en las dos.
+
+# Pregunta 3. ¿Están más satisfechos quienes tienen más ingresos?
+
+## Paso 1. Describir
+
+```{r}
+datos_es |>
+  drop_na(decil_ingresos, satisfaccion_vida) |>
+  group_by(decil_ingresos) |>
+  summarise(n = n(), media = mean(satisfaccion_vida),
+            mediana = median(satisfaccion_vida))
+```
+
+```{r}
+datos_es |>
+  drop_na(decil_ingresos, satisfaccion_vida) |>
+  group_by(decil_ingresos) |>
+  summarise(media = mean(satisfaccion_vida)) |>
+  ggplot(aes(x = decil_ingresos, y = media)) +
+  geom_line() +
+  geom_point(size = 3) +
+  scale_x_continuous(breaks = 1:10) +
+  labs(x = "Decil de ingresos", y = "Satisfacción media") +
+  theme_minimal()
+```
+
+La satisfacción tiende a subir con el decil, pero no en línea recta: el salto del primer decil al segundo es mucho mayor que los siguientes. Además, el decil de ingresos tiene muchas no respuestas, así que este análisis cuenta con menos casos.
+
+## Paso 2. Elegir la prueba
+
+El decil es una variable **ordinal**: la distancia entre el decil 1 y el 2 no tiene por qué equivaler a la del 9 al 10. Usamos la correlación de **Spearman**, que trabaja con el orden de los valores (rangos) en lugar de con los valores.
+
+## Paso 3. Comprobar los supuestos
+
+Spearman no supone normalidad ni linealidad. Solo pide que la relación sea **monótona**: que, al subir una variable, la otra tienda a subir (o a bajar) siempre en el mismo sentido. La tabla y el gráfico del paso 1 lo muestran con pequeñas oscilaciones entre deciles vecinos, así que el supuesto es razonable.
+
+## Paso 4. Contrastar y medir el efecto
+
+H₀: no hay relación monótona en la población (ρ de Spearman = 0). H₁: sí la hay. `exact = FALSE` evita un aviso cuando hay valores repetidos.
+
+```{r}
+prueba_rho <- cor.test(datos_es$satisfaccion_vida,
+                       datos_es$decil_ingresos,
+                       method = "spearman",
+                       exact = FALSE)
+prueba_rho
+
+n_rho <- sum(!is.na(datos_es$decil_ingresos) & !is.na(datos_es$satisfaccion_vida))
+```
+
+Los umbrales orientativos son los mismos que para r de Pearson.
+
+## Paso 5. Interpretar y redactar
+
+> A mayor decil de ingresos, mayor satisfacción con la vida, aunque la relación es pequeña (ρ de Spearman = `{r} num(prueba_rho$estimate)`; `{r} pval(prueba_rho$p.value)`; N = `{r} num(n_rho, 0)`).
+
+# Pregunta 4. ¿Difiere la satisfacción según la situación económica?
+
+## Paso 1. Describir
+
+```{r}
+datos_es |>
+  drop_na(dificultad, satisfaccion_vida) |>
+  group_by(dificultad) |>
+  summarise(n = n(),
+            media = mean(satisfaccion_vida),
+            desviacion = sd(satisfaccion_vida))
+```
+
+```{r}
+ggplot(drop_na(datos_es, dificultad, satisfaccion_vida),
+       aes(x = dificultad, y = satisfaccion_vida)) +
+  geom_boxplot() +
+  stat_summary(fun = mean, geom = "point", colour = "red",
+               size = 3.5, shape = 18) +
+  labs(x = NULL, y = "Satisfacción (0-10)") +
+  theme_minimal()
+```
+
+El rombo rojo marca la media de cada grupo; la línea de la caja, la mediana. Quienes tienen dificultades puntúan casi un punto menos y están más dispersos.
+
+## Paso 2. Elegir la prueba
+
+Una variable **cuantitativa** y otra con **dos grupos**: prueba **t de Welch**, con la **d de Cohen** como tamaño del efecto.
+
+## Paso 3. Comprobar los supuestos
+
+1.  **Normalidad aproximada en cada grupo.** La miramos con un histograma por grupo:
+
+```{r}
+ggplot(drop_na(datos_es, dificultad, satisfaccion_vida),
+       aes(x = satisfaccion_vida)) +
+  geom_histogram(binwidth = 1, colour = "white") +
+  facet_wrap(~ dificultad, scales = "free_y") +
+  labs(x = "Satisfacción (0-10)", y = "Personas") +
+  theme_minimal()
+```
+
+La satisfacción no es normal: se acumula en los valores altos y tiene una cola hacia los bajos. Pero con cientos de casos en cada grupo, la media es aproximadamente normal aunque los datos no lo sean (es lo que vimos en la simulación). La prueba t es fiable.
+
+2.  **Varianzas.** Calculamos cuántas veces es mayor la varianza de un grupo que la del otro:
+
+```{r}
+varianzas_dif <- tapply(datos_es$satisfaccion_vida, datos_es$dificultad,
+                        var, na.rm = TRUE)
+varianzas_dif
+max(varianzas_dif) / min(varianzas_dif)
+```
+
+Son distintas, pero la prueba **t de Welch no supone varianzas iguales**: por eso es la opción por defecto de `t.test()` y la que usamos.
+
+## Paso 4. Contrastar y medir el efecto
+
+H₀: las medias poblacionales de los dos grupos son iguales. H₁: son distintas. La fórmula `y ~ x` se lee «satisfacción según dificultad».
+
+```{r}
+prueba_t <- t.test(satisfaccion_vida ~ dificultad,
+                   data = datos_es)
+prueba_t
+
+d_t <- cohens_d(satisfaccion_vida ~ dificultad,
+                data = datos_es, pooled_sd = FALSE)
+d_t
+```
+
+`pooled_sd = FALSE` hace que la d sea coherente con Welch.
+
+| d de Cohen (en valor absoluto) | Efecto |
+|:---|:---|
+| Menos de 0,2 | Despreciable |
+| 0,2 a 0,5 | Pequeño |
+| 0,5 a 0,8 | Medio |
+| 0,8 o más | Grande |
+
+Como los datos no son normales, confirmamos con la alternativa basada en rangos, que no supone normalidad. Si coinciden, la conclusión es robusta:
+
+```{r}
+wilcox.test(satisfaccion_vida ~ dificultad, data = datos_es)$p.value
+```
+
+## Paso 5. Interpretar y redactar
+
+```{r}
+n_t <- sum(!is.na(datos_es$dificultad) & !is.na(datos_es$satisfaccion_vida))
+```
+
+> Las personas sin dificultades económicas declaran una satisfacción con la vida mayor que quienes sí las tienen (`{r} num(prueba_t$estimate[1])` frente a `{r} num(prueba_t$estimate[2])`; diferencia = `{r} num(-diff(prueba_t$estimate))`, IC 95 % [`{r} num(prueba_t$conf.int[1])`; `{r} num(prueba_t$conf.int[2])`]; t(`{r} gl(prueba_t$parameter)`) = `{r} num(prueba_t$statistic)`; `{r} pval(prueba_t$p.value)`; d = `{r} num(d_t$Cohens_d)`; N = `{r} num(n_t, 0)`). La prueba de Wilcoxon-Mann-Whitney confirma el resultado.
+
+# Pregunta 5. ¿Difiere la satisfacción según el estado de salud?
+
+## Paso 1. Describir
+
+```{r}
+datos_es |>
+  drop_na(salud, satisfaccion_vida) |>
+  group_by(salud) |>
+  summarise(n = n(),
+            media = mean(satisfaccion_vida),
+            desviacion = sd(satisfaccion_vida))
+```
+
+```{r}
+ggplot(drop_na(datos_es, salud, satisfaccion_vida),
+       aes(x = salud, y = satisfaccion_vida)) +
+  geom_boxplot() +
+  stat_summary(fun = mean, geom = "point", colour = "red",
+               size = 3.5, shape = 18) +
+  labs(x = "Salud", y = "Satisfacción (0-10)") +
+  theme_minimal()
+```
+
+La media baja y la dispersión aumenta a medida que empeora la salud.
+
+## Paso 2. Elegir la prueba
+
+Una variable **cuantitativa** y otra con **tres grupos**: **ANOVA de una vía**, con **η²** como tamaño del efecto y las comparaciones de **Tukey** para saber qué grupos difieren. No hacemos tres pruebas t: cada una tiene un 5 % de riesgo de falso positivo y el riesgo se acumula.
+
+## Paso 3. Comprobar los supuestos
+
+Los supuestos del ANOVA se refieren a los **residuos** (la distancia de cada persona a la media de su grupo), así que primero ajustamos el modelo y después lo revisamos, **antes de interpretar** el resultado.
+
+```{r}
+modelo_salud <- aov(satisfaccion_vida ~ salud,
+                    data = datos_es)
+```
+
+1.  **Normalidad de los residuos.** El residuo es la distancia de cada persona a la media de su grupo, y lo que el ANOVA supone normal son los residuos, no la satisfacción en bruto. `model.frame()` recupera los casos que ha usado el modelo (sin `NA`):
+
+```{r}
+casos <- model.frame(modelo_salud)
+residuos <- tibble(
+  salud = casos$salud,
+  satisfaccion = casos$satisfaccion_vida,
+  residuo = residuals(modelo_salud)
+)
+head(residuos, 4)
+```
+
+Por ejemplo, con salud buena o muy buena la media es `{r} num(mean(casos$satisfaccion_vida[casos$salud == "Buena o muy buena"]))`, así que quien puntúa 5 tiene un residuo de `{r} num(5 - mean(casos$satisfaccion_vida[casos$salud == "Buena o muy buena"]))`.
+
+El gráfico Q-Q compara los residuos ordenados con los que tendría una distribución normal: si lo fueran, los puntos seguirían la diagonal.
+
+```{r}
+ggplot(residuos, aes(sample = residuo)) +
+  stat_qq() +
+  stat_qq_line() +
+  labs(x = "Cuantiles teóricos", y = "Residuos") +
+  theme_minimal()
+
+shapiro.test(residuals(modelo_salud))
+```
+
+Los puntos se separan de la diagonal en la cola inferior (algunas personas muy insatisfechas) y Shapiro-Wilk rechaza la normalidad. Pero con muestras grandes este test rechaza ante cualquier desviación, y `shapiro.test()` no admite más de 5.000 casos. La desviación es moderada y los grupos son grandes: no invalida el ANOVA.
+
+2.  **Varianzas parecidas.** En `leveneTest()`, H₀ es que las varianzas son iguales:
+
+```{r}
+leveneTest(satisfaccion_vida ~ salud, data = datos_es)
+
+varianzas_salud <- tapply(datos_es$satisfaccion_vida, datos_es$salud,
+                          var, na.rm = TRUE)
+varianzas_salud
+max(varianzas_salud) / min(varianzas_salud)
+```
+
+Levene rechaza, pero la regla práctica (la varianza mayor no debería cuadruplicar la menor) se cumple.
+
+**Decisión:** mantenemos el ANOVA clásico, pero como los supuestos no se cumplen del todo, en el paso 4 confirmamos el resultado con el **ANOVA de Welch** (no supone varianzas iguales) y con **Kruskal-Wallis** (no supone normalidad).
+
+## Paso 4. Contrastar y medir el efecto
+
+H₀: las tres medias poblacionales son iguales. H₁: al menos una es distinta.
+
+```{r}
+summary(modelo_salud)
+
+eta_salud <- eta_squared(modelo_salud)
+eta_salud
+```
+
+| η² | Efecto |
+|:---|:---|
+| Menos de 0,01 | Despreciable |
+| 0,01 a 0,06 | Pequeño |
+| 0,06 a 0,14 | Medio |
+| 0,14 o más | Grande |
+
+Confirmación con las alternativas:
+
+```{r}
+welch_salud <- oneway.test(satisfaccion_vida ~ salud, data = datos_es)
+welch_salud
+kruskal.test(satisfaccion_vida ~ salud, data = datos_es)
+```
+
+Las tres pruebas coinciden, así que la conclusión es robusta. Como el ANOVA es significativo, pasamos a las comparaciones por parejas. `diff` es la diferencia de medias; `lwr` y `upr`, su IC 95 %; `p adj`, el p-valor ajustado por hacer varias comparaciones:
+
+```{r}
+TukeyHSD(modelo_salud)
+```
+
+El mismo resultado, en un gráfico: cada línea es una comparación, con su diferencia (punto) y su IC 95 % (línea). Si el intervalo no cruza el 0, la diferencia es significativa.
+
+```{r}
+TukeyHSD(modelo_salud)$salud |>
+  as_tibble(rownames = "comparacion") |>
+  mutate(comparacion = c("Regular − Buena", "Mala − Buena", "Mala − Regular")) |>
+  ggplot(aes(x = diff, y = comparacion, xmin = lwr, xmax = upr)) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  geom_pointrange() +
+  labs(x = "Diferencia de medias (IC 95 %)", y = NULL) +
+  theme_minimal()
+```
+
+Ningún intervalo cruza el 0: los tres grupos difieren entre sí. Tras Kruskal-Wallis, las comparaciones por parejas se harían con la prueba de Dunn (paquetes FSA o rstatix).
+
+## Paso 5. Interpretar y redactar
+
+```{r}
+anova_salud <- summary(modelo_salud)[[1]]
+medias_salud <- tapply(datos_es$satisfaccion_vida, datos_es$salud, mean, na.rm = TRUE)
+```
+
+> La satisfacción con la vida varía según la salud autopercibida (F(`{r} anova_salud$Df[1]`; `{r} anova_salud$Df[2]`) = `{r} num(anova_salud[["F value"]][1])`; `{r} pval(anova_salud[["Pr(>F)"]][1])`; η² = `{r} num(eta_salud$Eta2)`). Las comparaciones de Tukey muestran diferencias significativas entre los tres grupos: la media baja de `{r} num(medias_salud[1])` con salud buena o muy buena a `{r} num(medias_salud[2])` con salud regular y `{r} num(medias_salud[3])` con salud mala o muy mala. El ANOVA de Welch y la prueba de Kruskal-Wallis confirman el resultado.
+
+# Comprobación de supuestos: resumen
+
+Lo que hemos hecho en el paso 3 de cada pregunta se resume en tres ideas:
+
+1.  **Los tests formales de supuestos rechazan casi siempre con muestras grandes**, aunque la desviación no tenga consecuencias prácticas. Por eso se combinan con gráficos (histograma, Q-Q) y reglas prácticas (proporción de varianzas menor que 4).
+
+2.  **Con muestras grandes, las pruebas sobre medias resisten bien la falta de normalidad**, porque la distribución de las medias es aproximadamente normal aunque los datos no lo sean.
+
+3.  **Ante la duda, confirmar con la alternativa.** Si la prueba principal y la alternativa coinciden, la conclusión es robusta; si difieren, hay que informar de las dos.
+
+| En lugar de… | Alternativa | Qué evita |
+|:---|:---|:---|
+| `t.test()` | `wilcox.test()` | Normalidad (compara rangos) |
+| `aov()` | `oneway.test()` | Varianzas iguales (ANOVA de Welch) |
+| `aov()` | `kruskal.test()` | Normalidad (compara rangos) |
+
+# Las relaciones de la sesión, una a una
+
+Resumen de las relaciones analizadas, con su interpretación. Las cifras se calculan con los objetos creados en las preguntas anteriores.
+
+```{r}
+t_sexo_es <- t.test(satisfaccion_vida ~ sexo, data = datos_es)
+d_sexo_es <- cohens_d(satisfaccion_vida ~ sexo, data = datos_es, pooled_sd = FALSE)$Cohens_d
+m_edu_es <- aov(satisfaccion_vida ~ educacion, data = datos_es)
+p_edu_es <- summary(m_edu_es)[[1]][["Pr(>F)"]][1]
+eta_edu_es <- eta_squared(m_edu_es)$Eta2
+```
+
+## Situación económica y salud (dos categóricas)
+
+| | |
+|:---|:---|
+| Prueba | χ²(`{r} prueba_chi$parameter`) = `{r} num(prueba_chi$statistic)`; `{r} pval(prueba_chi$p.value)`; V de Cramér = `{r} num(v_chi$Cramers_v)` |
+| Datos | Salud mala o muy mala: `{r} num(pct_mala["Con dificultad"], 1)` % con dificultades frente a `{r} num(pct_mala["Sin dificultad"], 1)` % sin ellas |
+
+**Interpretación:** tener dificultades económicas se asocia con peor salud: la salud mala o muy mala es más del doble de frecuente. La asociación es significativa pero débil.
+
+## Confianza social y satisfacción (dos cuantitativas)
+
+| | |
+|:---|:---|
+| Prueba | r de Pearson = `{r} num(prueba_r$estimate)`; IC 95 % [`{r} num(prueba_r$conf.int[1])`; `{r} num(prueba_r$conf.int[2])`]; `{r} pval(prueba_r$p.value)` |
+| Datos | Nube muy dispersa con una ligera tendencia creciente; relación aproximadamente lineal |
+
+**Interpretación:** a más confianza en los demás, algo más de satisfacción. La relación es positiva, significativa y pequeña (en torno al `{r} num(100 * prueba_r$estimate^2, 0)` % de variación compartida) y no indica qué causa qué.
+
+## Decil de ingresos y satisfacción (una variable ordinal)
+
+| | |
+|:---|:---|
+| Prueba | ρ de Spearman = `{r} num(prueba_rho$estimate)`; `{r} pval(prueba_rho$p.value)`; N = `{r} num(n_rho, 0)` |
+| Datos | La satisfacción media sube con el decil, con un salto grande entre el primero y el segundo |
+
+**Interpretación:** a mayor decil de ingresos, mayor satisfacción, aunque la relación es pequeña. Lo que más pesa es estar en el decil más bajo: a partir del segundo, las diferencias son reducidas.
+
+## Situación económica y satisfacción (dos grupos)
+
+| | |
+|:---|:---|
+| Prueba | t(`{r} gl(prueba_t$parameter)`) = `{r} num(prueba_t$statistic)`; `{r} pval(prueba_t$p.value)`; d de Cohen = `{r} num(d_t$Cohens_d)`; lo confirma Wilcoxon |
+| Datos | Medias de `{r} num(prueba_t$estimate[1])` sin dificultades y `{r} num(prueba_t$estimate[2])` con dificultades; diferencia de `{r} num(-diff(prueba_t$estimate))` puntos, IC 95 % [`{r} num(prueba_t$conf.int[1])`; `{r} num(prueba_t$conf.int[2])`] |
+
+**Interpretación:** quienes viven sin dificultades económicas están más satisfechos con su vida, casi un punto más en una escala de 0 a 10. El efecto está entre pequeño y medio y es claramente relevante.
+
+## Salud y satisfacción (tres grupos)
+
+| | |
+|:---|:---|
+| Prueba | `{r} paste0("F(", anova_salud$Df[1], "; ", anova_salud$Df[2], ")")` = `{r} num(anova_salud[["F value"]][1])`; `{r} pval(anova_salud[["Pr(>F)"]][1])`; η² = `{r} num(eta_salud$Eta2)`; Tukey: los tres grupos difieren; lo confirman el ANOVA de Welch y Kruskal-Wallis |
+| Datos | Medias de `{r} num(medias_salud[1])` (buena), `{r} num(medias_salud[2])` (regular) y `{r} num(medias_salud[3])` (mala) |
+
+**Interpretación:** la satisfacción baja de forma escalonada al empeorar la salud: casi un punto y medio entre salud buena y mala. Es uno de los efectos más fuertes de la sesión (medio) y no depende de los supuestos.
+
+## Sexo y educación: diferencias que no se detectan en España
+
+| | |
+|:---|:---|
+| Sexo | Diferencia de `{r} num(abs(diff(t_sexo_es$estimate)))` puntos entre hombres y mujeres; `{r} pval(t_sexo_es$p.value)`; d = `{r} num(abs(d_sexo_es))` |
+| Educación | ANOVA con tres niveles; `{r} pval(p_edu_es)`; η² = `{r} num(eta_edu_es, 3)` |
+
+**Interpretación:** en España no se observan diferencias estadísticamente significativas de satisfacción por sexo ni por nivel educativo, y los efectos son mínimos. No significa que no existan: si existen, son pequeñas. En Europa, con 50.000 casos, las dos resultan significativas, pero con efectos despreciables o pequeños (siguiente apartado).
+
+# Significación estadística e importancia sustantiva
+
+## La misma pregunta en España y en toda Europa
+
+Repetimos dos análisis con `datos_es` (unas 1.800 personas) y con `datos` (unas 50.000). Primero, la satisfacción según el sexo:
+
+```{r}
+t.test(satisfaccion_vida ~ sexo, data = datos_es)
+cohens_d(satisfaccion_vida ~ sexo, data = datos_es, pooled_sd = FALSE)
+
+t.test(satisfaccion_vida ~ sexo, data = datos)
+cohens_d(satisfaccion_vida ~ sexo, data = datos, pooled_sd = FALSE)
+```
+
+Después, la satisfacción según el nivel educativo:
+
+```{r}
+modelo_edu_es <- aov(satisfaccion_vida ~ educacion, data = datos_es)
+summary(modelo_edu_es)
+eta_squared(modelo_edu_es)
+
+modelo_edu_eu <- aov(satisfaccion_vida ~ educacion, data = datos)
+summary(modelo_edu_eu)
+eta_squared(modelo_edu_eu)
+```
+
+Con 50.000 casos, una diferencia de menos de una décima entre hombres y mujeres resulta significativa, pero el efecto es trivial. Con 1.800, las diferencias por educación no alcanzan la significación, aunque en Europa sí: no significativo no es igual a «no hay efecto».
+
+## Qué informar en cada prueba
+
+Una frase completa incluye la dirección y la magnitud, el IC 95 %, el estadístico con sus grados de libertad, el p-valor, el tamaño del efecto y el número de casos, como en el paso 5 de cada pregunta.
+
+| Prueba | Qué informar |
+|:---|:---|
+| χ² | Porcentajes por grupo; χ²(gl, N = …) = …; p; V de Cramér |
+| Correlación | r o ρ, IC 95 %; t(gl); p; N |
+| t de Welch | Medias, diferencia e IC 95 %; t(gl); p; d de Cohen |
+| ANOVA | Medias; F(gl₁; gl₂); p; η²; comparaciones post-hoc |
+
+En el archivo `.qmd`, las cifras se escriben con código en línea, por ejemplo:
+
+````markdown
+Las personas sin dificultades económicas declaran una satisfacción media
+de `r num(prueba_t$estimate[1])` frente a `r num(prueba_t$estimate[2])`
+entre quienes sí las tienen.
+````
+
+Si cambian los datos (otro país, otra ronda de la encuesta), la frase se actualiza sola al volver a renderizar.
+
+# Práctica de la sesión
+
+Trabaja con `datos_es` y sigue los cinco pasos de los ejemplos. Guarda el código y una frase de interpretación para cada pregunta. Antes de abrir las soluciones, indica qué variables intervienen y qué casos necesitas para el análisis.
+
+## Ejercicio 1. Sexo y salud autopercibida
+
+¿Se asocian el `sexo` y la `salud`?
+
+1. Describe la salud dentro de cada categoría de sexo con `tabyl()` y porcentajes por fila.
+
+2. Escribe H₀ y H₁ y elige la prueba.
+
+3. Comprueba las frecuencias esperadas.
+
+4. Calcula el contraste y la V de Cramér.
+
+5. Redacta el resultado indicando qué porcentaje comparas, el número de casos y la magnitud de la asociación.
+
+::: {.callout-tip collapse="true"}
+## Pista del ejercicio 1
+
+Sustituye `dificultad` por `sexo` en la pregunta 1 del cuaderno. Conserva el mismo orden de variables al calcular los porcentajes y la tabla del contraste.
+:::
+
+::: {.callout-note collapse="true"}
+## Solución del ejercicio 1
+
+```{r}
+datos_es |>
+  tabyl(sexo, salud, show_na = FALSE) |>
+  adorn_percentages("row") |>
+  adorn_pct_formatting(digits = 1) |>
+  adorn_ns()
+
+tabla_practica <- table(datos_es$sexo, datos_es$salud)
+chi_practica <- chisq.test(tabla_practica)
+round(chi_practica$expected, 1)
+min(chi_practica$expected) >= 5
+chi_practica
+
+v_practica <- cramers_v(tabla_practica, adjust = FALSE)
+v_practica
+```
+
+H₀ plantea que sexo y salud son independientes en la población. La tabla describe cómo se distribuye la salud dentro de cada categoría de sexo. El contraste usa las personas con ambas respuestas conocidas.
+
+En estos registros, χ²(`{r} chi_practica$parameter`, N = `{r} num(sum(tabla_practica), 0)`) = `{r} num(chi_practica$statistic)`, `{r} pval(chi_practica$p.value)`, con V de Cramér = `{r} num(v_practica$Cramers_v)`. Revisa los porcentajes por fila para explicar dónde se concentran las diferencias y usa la V para valorar su magnitud.
+:::
+
+## Ejercicio 2. Satisfacción con la vida según el sexo
+
+¿Difiere la satisfacción media entre las categorías de `sexo`?
+
+1. Calcula el número de respuestas, la media y la desviación típica de cada grupo.
+
+2. Representa las distribuciones y comprueba su forma.
+
+3. Aplica la t de Welch y calcula la d de Cohen.
+
+4. Informa de la diferencia de medias, su intervalo de confianza y el p-valor.
+
+::: {.callout-tip collapse="true"}
+## Pista del ejercicio 2
+
+Repite la pregunta 4 sustituyendo `dificultad` por `sexo`. Comprueba qué grupo aparece primero en `estimate` antes de interpretar el signo de la diferencia.
+:::
+
+::: {.callout-note collapse="true"}
+## Solución del ejercicio 2
+
+```{r}
+datos_es |>
+  drop_na(sexo, satisfaccion_vida) |>
+  group_by(sexo) |>
+  summarise(
+    casos = n(),
+    media = mean(satisfaccion_vida),
+    desviacion = sd(satisfaccion_vida),
+    .groups = "drop"
+  )
+
+ggplot(drop_na(datos_es, sexo, satisfaccion_vida),
+       aes(sample = satisfaccion_vida)) +
+  stat_qq() +
+  stat_qq_line() +
+  facet_wrap(~ sexo) +
+  labs(x = "Cuantiles teóricos", y = "Satisfacción observada") +
+  theme_minimal()
+
+t_practica <- t.test(satisfaccion_vida ~ sexo, data = datos_es)
+d_practica <- cohens_d(satisfaccion_vida ~ sexo,
+                      data = datos_es, pooled_sd = FALSE)
+t_practica
+d_practica
+```
+
+La diferencia entre la primera y la segunda media de la salida es de `{r} num(-diff(t_practica$estimate))` puntos, con IC 95 % [`{r} num(t_practica$conf.int[1])`; `{r} num(t_practica$conf.int[2])`]. El contraste devuelve t(`{r} gl(t_practica$parameter)`) = `{r} num(t_practica$statistic)`, `{r} pval(t_practica$p.value)`, y d = `{r} num(d_practica$Cohens_d)`.
+
+Compara el intervalo con cero. Si el p-valor supera el umbral elegido, escribe que no se detecta una diferencia estadísticamente significativa con estos datos. La estimación y su intervalo informan de qué diferencias son compatibles con el análisis.
+:::
+
+## Ejercicio 3. Satisfacción con la vida según el nivel educativo
+
+¿Difiere la satisfacción entre los tres niveles de `educacion`?
+
+1. Describe los tamaños, las medias y la dispersión de los tres grupos.
+
+2. Ajusta el ANOVA y revisa sus residuos y las varianzas.
+
+3. Consulta el contraste global y η². Usa Kruskal-Wallis como comparación adicional.
+
+4. Examina Tukey y distingue el contraste global de las comparaciones por parejas.
+
+::: {.callout-tip collapse="true"}
+## Pista del ejercicio 3
+
+En la pregunta 5, sustituye `salud` por `educacion`. Interpreta el contraste global antes de redactar conclusiones sobre parejas de grupos.
+:::
+
+::: {.callout-note collapse="true"}
+## Solución del ejercicio 3
+
+```{r}
+datos_es |>
+  drop_na(educacion, satisfaccion_vida) |>
+  group_by(educacion) |>
+  summarise(
+    casos = n(),
+    media = mean(satisfaccion_vida),
+    desviacion = sd(satisfaccion_vida),
+    .groups = "drop"
+  )
+
+modelo_practica <- aov(satisfaccion_vida ~ educacion, data = datos_es)
+
+ggplot(tibble(residuo = residuals(modelo_practica)),
+       aes(sample = residuo)) +
+  stat_qq() +
+  stat_qq_line() +
+  labs(x = "Cuantiles teóricos", y = "Residuos del ANOVA") +
+  theme_minimal()
+
+leveneTest(satisfaccion_vida ~ educacion, data = datos_es)
+summary(modelo_practica)
+eta_practica <- eta_squared(modelo_practica)
+eta_practica
+kruskal.test(satisfaccion_vida ~ educacion, data = datos_es)
+TukeyHSD(modelo_practica)
+```
+
+El contraste global plantea que las tres medias son iguales. η² = `{r} num(eta_practica$Eta2, 3)` resume la proporción de variación de satisfacción asociada con los grupos educativos en este modelo. Revisa los intervalos y los p-valores ajustados de Tukey antes de señalar una pareja concreta.
+
+Con un resultado global no significativo, redacta que no se detectan diferencias entre las medias con estos datos y conserva la información sobre magnitud e incertidumbre.
+:::
+
+## Extra. Repetir la educación con toda Europa
+
+Repite el ejercicio 3 con `datos` y compara la conclusión con la de España. Explica por qué hay que revisar tanto el tamaño del efecto como el p-valor.
+
+::: {.callout-note collapse="true"}
+## Solución del extra
+
+```{r}
+modelo_practica_europa <- aov(satisfaccion_vida ~ educacion, data = datos)
+summary(modelo_practica_europa)
+eta_squared(modelo_practica_europa)
+TukeyHSD(modelo_practica_europa)
+```
+
+La comparación cambia el tamaño de la muestra y su composición por países. Describe el resultado como un análisis de estos registros y compara las estimaciones, además de los p-valores.
+:::
+
+# Cierre y continuidad
+
+Has utilizado cuantiles e IQR, intervalos de confianza, tablas de contingencia, correlaciones, comparación de medias y tamaños del efecto. Para cada resultado, conserva la secuencia de describir, elegir la prueba, revisar sus supuestos, contrastar y redactar.
+
+La siguiente sesión de la presentación introduce la regresión lineal, los predictores categóricos, los modelos con varias variables, el diagnóstico de residuos y las tablas para comunicar resultados. El trabajo de este cuaderno prepara esas operaciones a partir de las relaciones ya exploradas.
+
+
+# Anexo: chuleta de contrastes
+
+| Pregunta | Función | Tamaño del efecto | Alternativa |
+|:---|:---|:---|:---|
+| ¿Se asocian dos categóricas? | `chisq.test(table(x, y))` | `cramers_v(table(x, y))` | `fisher.test()` |
+| ¿Se relacionan dos cuantitativas? | `cor.test(x, y)` | r (en la salida) | `cor.test(x, y, method = "spearman")` |
+| ¿Difieren 2 grupos? | `t.test(y ~ x, data = …)` | `cohens_d(y ~ x, data = …, pooled_sd = FALSE)` | `wilcox.test(y ~ x, data = …)` |
+| ¿Difieren 3 o más grupos? | `summary(aov(y ~ x, data = …))` | `eta_squared(modelo)` | `oneway.test()`, `kruskal.test()` |
+| ¿Qué grupos difieren? | `TukeyHSD(modelo)` | `diff` (en la salida) | Prueba de Dunn |
+| ¿Normalidad? | Gráfico Q-Q (`stat_qq()`) |  | `shapiro.test()` (n ≤ 5.000) |
+| ¿Varianzas iguales? | Proporción de varianzas < 4 |  | `leveneTest()` (car) |
+| Tabla con % | `tabyl(x, y)` + `adorn_percentages("row")` |  | `adorn_pct_formatting()`, `adorn_ns()` |
+| Intervalo de una media | `t.test(x)$conf.int` |  |  |
