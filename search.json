@@ -578,6 +578,6 @@
     "href": "recursos.html",
     "title": "Recursos útiles",
     "section": "",
-    "text": "Recursos próximamente."
+    "text": " Lecturas principales R para la Ciencia de Datos (2.ª ed.) Wickham, H., Çetinkaya-Rundel, M. & Grolemund, G. Para seguir un análisis de principio a fin, aprende a importar una tabla, ordenar los datos y crear gráficos que expliquen tus resultados. Manual de R Hernández, F. & Usuga, O. (2024). Si te atascas en un ejercicio, consulta los ejemplos para aprender a seleccionar filas, calcular promedios o contar respuestas por categoría. Guías complementarias Guía oficial de RStudio · Posit (en inglés) ¿Dónde escribo y ejecuto el código? Conoce los paneles de RStudio y aprende a organizar los archivos del taller en un proyecto. Introducción a la ciencia de datos con R · Gastón Becerra y Juan Pablo López Alurralde ¿Cómo comparo grupos en una investigación social? Practica cómo filtrar datos y resumir las diferencias en tablas y gráficos. Manual de R para epidemiología aplicada ¿Cómo cambia un fenómeno con el tiempo? Usa ejemplos de salud pública para aprender a trabajar con fechas y representar tendencias. "
   }
 ]
