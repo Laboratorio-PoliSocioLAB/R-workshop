@@ -270,3 +270,20 @@ main.content > section.level2[hidden="until-found"],
   }
   .nav-footer p { margin-bottom: 0; }
 }
+
+.libros-r {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.2rem;
+}
+.libros-r article {
+  background: #eff8fa;
+  border-top: 4px solid var(--curso-azul);
+  border-radius: 8px;
+  padding: 1.3rem;
+}
+.lecturas h3 { margin: 0 0 .6rem; font-size: 1rem; line-height: 1.55; font-weight: 400; color: var(--curso-secundario); }
+.lecturas h3 a { font-size: 1.12rem; font-weight: 700; }
+.lecturas .autoria { font-size: .92rem; color: var(--curso-secundario); }
+.lecturas p:last-child { margin-bottom: 0; }
+.lecturas > article { padding-block: 1.1rem; border-top: 1px solid var(--curso-linea); }
